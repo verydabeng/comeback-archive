@@ -1,0 +1,79 @@
+---
+import type { GetStaticPaths } from "astro";
+import Base from "../../layouts/Base.astro";
+import Grid from "../../components/Grid.astro";
+import { products, artists, hasImage, priceLabel, fmtDate, images, kindSlug } from "../../lib/catalog.ts";
+import { pictureHtml, resolveBodyImages, IMG_BASE } from "../../lib/images.ts";
+import type { Product } from "../../lib/schema.ts";
+
+export const getStaticPaths = (() => products.map((p) => ({ params: { slug: p.slug }, props: { p } }))) satisfies GetStaticPaths;
+const { p } = Astro.props as { p: Product };
+
+const shots = p.images.filter(hasImage);
+const [cover, ...gallery] = shots;
+const heroSizes = "(min-width: 1240px) 600px, (min-width: 860px) 50vw, 100vw";
+const coverEntry = cover ? images[cover] : undefined;
+const preload = coverEntry && {
+  srcset: coverEntry.widths.map((w) => `${IMG_BASE}/${coverEntry.hash}-${w}.avif ${w}w`).join(", "),
+  sizes: heroSizes,
+};
+
+const related = (artists.find((a) => a.slug === p.artist?.slug)?.products ?? []).filter((x) => x.id !== p.id).slice(0, 6);
+const variants = p.options.reduce((n, o) => n * o.values.length, p.options.length ? 1 : 0);
+const body = resolveBodyImages(p.html, p.title);
+const description = `${p.title}${p.artist ? ` by ${p.artist.name}` : ""}. ${p.kind}${p.release ? `, released ${fmtDate(p.release)}` : ""}.`;
+---
+<Base title={p.title} description={description} preload={preload}>
+  <article class="product">
+    <div>
+      <div class="hero">
+        {cover
+          ? <Fragment set:html={pictureHtml(cover, { alt: p.title, sizes: heroSizes, priority: true, ph: "blur", vt: `p${p.id}` })} />
+          : <p class="noimg" style="padding:80px;text-align:center">no image archived</p>}
+      </div>
+      {gallery.length > 0 && (
+        <div class="thumbs">{gallery.map((k) => <Fragment set:html={pictureHtml(k, { alt: `${p.title}, additional image`, sizes: "96px" })} />)}</div>
+      )}
+    </div>
+
+    <div>
+      <p class="mono muted">
+        {p.artist ? <a href={`/artist/${p.artist.slug}`}>{p.artist.name}</a> : "Various"} · <a href={`/kind/${kindSlug(p.kind)}`}>{p.kind}</a>
+      </p>
+      <h1>{p.title}</h1>
+      <p class="mono" style="font-size:15px">{p.inStock ? priceLabel(p) : <span class="sold">Sold out</span>}</p>
+
+      <table class="spec mono">
+        <tbody>
+          <tr><th scope="row">Archive ID</th><td>#{p.id}</td></tr>
+          {p.release && <tr><th scope="row">Release</th><td>{fmtDate(p.release)}</td></tr>}
+          <tr><th scope="row">Listed</th><td>{fmtDate(p.listed)}</td></tr>
+          <tr><th scope="row">Price</th><td>{priceLabel(p)}{p.price && p.price.min !== p.price.max ? " (by option)" : ""}</td></tr>
+          <tr><th scope="row">Status</th><td>{p.inStock ? "Available at archive time" : "Sold out at archive time"}</td></tr>
+          {variants > 1 && <tr><th scope="row">Variants</th><td>{variants.toLocaleString()} ({p.options.map((o) => `${o.values.length} ${o.name.toLowerCase()}`).join(" × ")})</td></tr>}
+          {p.tags.length > 0 && <tr><th scope="row">Tags</th><td>{p.tags.join(", ")}</td></tr>}
+        </tbody>
+      </table>
+
+      {p.options.length > 0 && (
+        <section class="opts">
+          {p.options.map((o) => (
+            <>
+              <h2>{o.name} · {o.values.length}</h2>
+              <ul>{o.values.map((v) => <li>{v}</li>)}</ul>
+            </>
+          ))}
+        </section>
+      )}
+    </div>
+  </article>
+
+  {body && <section class="body" set:html={body} />}
+
+  {related.length > 0 && (
+    <section style="margin-top:72px">
+      <h2 class="mono muted" style="font-size:12px;font-weight:400;margin:0 0 14px">More from {p.artist!.name}</h2>
+      <Grid items={related} />
+    </section>
+  )}
+</Base>

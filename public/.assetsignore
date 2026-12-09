@@ -1,0 +1,2 @@
+# Images are served from R2 in production; dist/img is a local-preview symlink only.
+img

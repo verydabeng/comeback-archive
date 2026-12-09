@@ -1,0 +1,9 @@
+---
+import { kinds } from "../lib/catalog.ts";
+interface Props { current?: string }
+const { current } = Astro.props;
+---
+<ul class="chips">
+  <li><a href="/browse" aria-current={!current ? "page" : undefined}>All</a></li>
+  {kinds.map((k) => <li><a href={`/kind/${k.slug}`} aria-current={current === k.slug ? "page" : undefined}>{k.name} <span class="muted mono">{k.products.length}</span></a></li>)}
+</ul>

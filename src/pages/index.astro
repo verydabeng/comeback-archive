@@ -1,0 +1,24 @@
+---
+import Base from "../layouts/Base.astro";
+import Grid from "../components/Grid.astro";
+import KindChips from "../components/KindChips.astro";
+import { products, artists, kinds, catalog, fmtDate } from "../lib/catalog.ts";
+const latest = products.slice(0, 24);
+const topArtists = [...artists].sort((a, b) => b.products.length - a.products.length).slice(0, 24);
+---
+<Base>
+  <section class="head">
+    <div>
+      <p class="mono muted">{products.length.toLocaleString()} items · {artists.length} artists · {kinds.length} kinds · updated {fmtDate(catalog.builtAt)}</p>
+      <h1>Every release, kept.</h1>
+    </div>
+    <a class="mono" href="/browse">Browse all →</a>
+  </section>
+  <KindChips />
+  <h2 class="mono muted" style="font-size:12px;font-weight:400;margin:0 0 14px">Latest additions</h2>
+  <Grid items={latest} eager={4} />
+  <section style="margin-top:64px">
+    <h2 class="mono muted" style="font-size:12px;font-weight:400;margin:0 0 14px">Most archived artists</h2>
+    <ul class="chips">{topArtists.map((a) => <li><a href={`/artist/${a.slug}`}>{a.name} <span class="muted mono">{a.products.length}</span></a></li>)}</ul>
+  </section>
+</Base>

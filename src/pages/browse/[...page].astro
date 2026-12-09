@@ -1,0 +1,18 @@
+---
+import type { GetStaticPaths, Page } from "astro";
+import Base from "../../layouts/Base.astro";
+import Grid from "../../components/Grid.astro";
+import Pager from "../../components/Pager.astro";
+import KindChips from "../../components/KindChips.astro";
+import { products, PAGE_SIZE } from "../../lib/catalog.ts";
+import type { Product } from "../../lib/schema.ts";
+
+export const getStaticPaths = (({ paginate }) => paginate(products, { pageSize: PAGE_SIZE })) satisfies GetStaticPaths;
+const { page } = Astro.props as { page: Page<Product> };
+---
+<Base title={page.currentPage > 1 ? `Browse · page ${page.currentPage}` : "Browse"} nav="browse">
+  <section class="head"><h1>Browse</h1><span class="mono muted">{page.start + 1}–{page.end + 1} of {page.total.toLocaleString()} · newest first</span></section>
+  <KindChips />
+  <Grid items={page.data} eager={page.currentPage === 1 ? 4 : 0} />
+  <Pager page={page} />
+</Base>

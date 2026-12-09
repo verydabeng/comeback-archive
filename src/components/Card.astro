@@ -1,0 +1,23 @@
+---
+import type { Product } from "../lib/schema.ts";
+import { coverOf, priceLabel } from "../lib/catalog.ts";
+import { pictureHtml } from "../lib/images.ts";
+
+interface Props { p: Product; priority?: boolean }
+const { p, priority = false } = Astro.props;
+const cover = coverOf(p);
+// grid is minmax(180px,1fr): ~2 cols on phones, 4–6 on desktop
+const sizes = "(min-width: 1240px) 200px, (min-width: 720px) 25vw, 50vw";
+---
+<li class:list={["card", { "is-sold": !p.inStock }]}>
+  <a href={`/p/${p.slug}`}>
+    <div class="img">
+      {cover
+        ? <Fragment set:html={pictureHtml(cover, { alt: p.title, sizes, priority, ph: "color", vt: `p${p.id}` })} />
+        : <span class="noimg">no image</span>}
+    </div>
+    <div class="meta mono muted"><span>{p.artist?.name ?? "Various"}</span><span>{p.kind}</span></div>
+    <h3>{p.title}</h3>
+    <div class="price mono">{p.inStock ? priceLabel(p) : <span class="sold">Sold out</span>}</div>
+  </a>
+</li>

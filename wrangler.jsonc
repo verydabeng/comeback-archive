@@ -1,0 +1,13 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Assets-only Worker: no `main`, so no code runs per request. Static asset
+  // requests are free and unlimited on the Workers free plan.
+  "name": "comeback-archive",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "404-page",
+    "html_handling": "drop-trailing-slash"
+  },
+  "routes": [{ "pattern": "archive.verydabeng.com", "custom_domain": true }]
+}

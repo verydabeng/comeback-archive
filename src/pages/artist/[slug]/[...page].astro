@@ -1,0 +1,38 @@
+---
+import type { GetStaticPaths, Page } from "astro";
+import Base from "../../../layouts/Base.astro";
+import Grid from "../../../components/Grid.astro";
+import Pager from "../../../components/Pager.astro";
+import { artists, artistBySlug, PAGE_SIZE, fmtDate } from "../../../lib/catalog.ts";
+import type { Product } from "../../../lib/schema.ts";
+
+export const getStaticPaths = (({ paginate }) =>
+  artists.flatMap((a) => paginate(a.products, { params: { slug: a.slug }, props: { slug: a.slug }, pageSize: PAGE_SIZE }))) satisfies GetStaticPaths;
+const { page, slug } = Astro.props as { page: Page<Product>; slug: string };
+const a = artistBySlug.get(slug)!;
+const first = a.products.at(-1)?.listed;
+const kindsHere = [...new Set(a.products.map((p) => p.kind))];
+const heading = a.group ? a.short : a.name;
+---
+<Base title={a.name} nav="artists" description={`${a.products.length} ${a.name} releases and merchandise in the archive.`}>
+  <section class="head">
+    <div>
+      <p class="mono muted">
+        <a href="/artists">Artists</a> /
+        {a.group && <><a href={`/artist/${a.group.slug}`}>{a.group.name}</a> / </>}
+        {heading}
+      </p>
+      <h1>{heading}</h1>
+      {a.group && <p class="mono muted" style="margin-top:6px">Solo &amp; unit releases · part of <a href={`/artist/${a.group.slug}`}>{a.group.name}</a></p>}
+    </div>
+    <span class="mono muted">{a.products.length} items · {kindsHere.join(", ")}{first && ` · since ${fmtDate(first)}`}</span>
+  </section>
+  {a.members.length > 0 && (
+    <section style="margin:-8px 0 28px">
+      <h2 class="mono muted" style="font-size:12px;font-weight:400;margin:0 0 10px">Members &amp; units · {a.members.reduce((n, m) => n + m.products.length, 0)} more items</h2>
+      <ul class="chips">{a.members.map((m) => <li><a href={`/artist/${m.slug}`}>{m.short} <span class="muted mono">{m.products.length}</span></a></li>)}</ul>
+    </section>
+  )}
+  <Grid items={page.data} eager={page.currentPage === 1 ? 4 : 0} />
+  <Pager page={page} />
+</Base>

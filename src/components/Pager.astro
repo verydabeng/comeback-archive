@@ -1,0 +1,12 @@
+---
+import type { Page } from "astro";
+interface Props { page: Page<unknown> }
+const { page } = Astro.props;
+---
+{page.lastPage > 1 && (
+  <nav class="pager mono" aria-label="Pagination">
+    <a href={page.url.prev} class:list={{ off: !page.url.prev }} rel="prev">← Newer</a>
+    <span class="muted">page {page.currentPage} / {page.lastPage}</span>
+    <a href={page.url.next} class:list={{ off: !page.url.next }} rel="next">Older →</a>
+  </nav>
+)}

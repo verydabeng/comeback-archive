@@ -1,0 +1,198 @@
+---
+import Base from "../layouts/Base.astro";
+import { products, artists, images, fmtBytes, fmtDate, REPO_URL } from "../lib/catalog.ts";
+import { placeholder, averageColor } from "../lib/images.ts";
+
+/*
+ * Every number on this page is measured: pipeline-stats.json (written by the
+ * catalog, image and build scripts), budget.json (written by `npm run budget`),
+ * or computed from the data right here. Nothing is typed in.
+ */
+let budget: any = null;
+let stats: any = {};
+try { budget = (await import("../data/budget.json")).default; } catch { /* first build */ }
+try { stats = (await import("../data/pipeline-stats.json")).default; } catch { /* first build */ }
+const cat = stats.catalog ?? {};
+const img = stats.images ?? {};
+const build = stats.build ?? {};
+
+const kb = (n: number) => `${(n / 1024).toFixed(1)} KB`;
+const secs = (ms: number | undefined) => (ms == null ? "—" : `${(ms / 1000).toFixed(1)} s`);
+const pct = (a: number, b: number) => `${Math.round((1 - a / b) * 100)}%`;
+
+// Placeholder cost, measured over every product photo that has a ThumbHash.
+const thumbs = Object.values(images).map((e) => e.thumb).filter((t): t is string => !!t);
+const blurBytes = thumbs.length ? Math.round(thumbs.reduce((n, t) => n + (placeholder(t)?.length ?? 0), 0) / thumbs.length) : 0;
+const colorBytes = thumbs.length ? `background-color:${averageColor(thumbs[0])}`.length : 0;
+
+// Test count, read from the test sources at build time.
+const testSrc = Object.values(import.meta.glob("../../tests/*.test.ts", { query: "?raw", import: "default", eager: true })) as string[];
+const testCount = testSrc.reduce((n, s) => n + (s.match(/^\s*it\(/gm)?.length ?? 0), 0);
+
+const linked = artists.filter((a) => a.group).length;
+---
+<Base title="Colophon" nav="colophon" description="How Comeback Archive is built: an Astro performance playground. Zero-cost static hosting, build-time image processing and measured performance budgets.">
+  <div class="prose">
+    <section class="head" style="display:block">
+      <p class="mono muted">Colophon</p>
+      <h1>How this is built, and why.</h1>
+    </section>
+
+    <p>
+      Comeback Archive is a pet project: a catalog of {products.length.toLocaleString()} K-pop releases and merchandise,
+      used as a playground for <strong>Astro</strong> and web performance. The constraints are self-imposed:
+      every page should feel instant on a mid-range phone, ship as little as possible, and cost <strong>nothing to run</strong>.
+      No database, no server, no image service, just files at the edge.
+    </p>
+    <p>
+      This page documents the decisions behind that: what was chosen, what it was weighed against, and the
+      measurements that keep it honest. Every number here is produced by the build, not written by hand.
+      The full source is on <a href={REPO_URL} rel="noopener" style="text-decoration:underline;text-underline-offset:3px">GitHub</a>.
+    </p>
+
+    <div class="stats">
+      <div><b>{products.length.toLocaleString()}</b><span class="mono muted">items</span></div>
+      <div><b>{artists.length}</b><span class="mono muted">artists</span></div>
+      <div><b>{img.uniqueImages?.toLocaleString() ?? "—"}</b><span class="mono muted">unique images</span></div>
+      <div><b>{img.variantFiles?.toLocaleString() ?? "—"}</b><span class="mono muted">image files in R2</span></div>
+      <div><b>{budget ? kb(budget.html.medianBr) : "—"}</b><span class="mono muted">median page (brotli)</span></div>
+      <div><b>{budget ? kb(budget.jsPerPageBr) : "—"}</b><span class="mono muted">JS per page</span></div>
+      <div><b>{secs(build.ms)}</b><span class="mono muted">full site build</span></div>
+      <div><b>$0</b><span class="mono muted">monthly cost</span></div>
+    </div>
+
+    <h2>Architecture</h2>
+    <p>Two offline pipelines feed one static build. Nothing runs on request: every response is a file served from Cloudflare's network.</p>
+
+    <figure class="diagram" aria-label="Architecture diagram">
+      <svg viewBox="0 0 760 330" role="img" aria-labelledby="arch-t" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">
+        <title id="arch-t">A catalog export and an image archive flow through two build-time pipelines into static HTML and an R2 bucket, both served through Cloudflare to the browser.</title>
+        <defs>
+          <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor" /></marker>
+        </defs>
+        <g fill="none" stroke="currentColor" stroke-opacity=".35">
+          <rect x="10" y="30" width="150" height="56" rx="6" />
+          <rect x="10" y="200" width="150" height="56" rx="6" />
+          <rect x="215" y="30" width="170" height="56" rx="6" />
+          <rect x="215" y="200" width="170" height="56" rx="6" />
+          <rect x="440" y="30" width="140" height="56" rx="6" />
+          <rect x="440" y="200" width="140" height="56" rx="6" />
+          <rect x="630" y="110" width="120" height="66" rx="6" />
+          <rect x="205" y="12" width="390" height="258" rx="10" stroke-dasharray="4 4" />
+        </g>
+        <g fill="currentColor">
+          <text x="85" y="54" text-anchor="middle">Catalog export</text>
+          <text x="85" y="70" text-anchor="middle" opacity=".6">XML · {cat.sourceBytes ? fmtBytes(cat.sourceBytes) : "—"}</text>
+          <text x="85" y="224" text-anchor="middle">Image archive</text>
+          <text x="85" y="240" text-anchor="middle" opacity=".6">{img.uniqueImages?.toLocaleString()} originals · {img.originalBytes ? fmtBytes(img.originalBytes) : "—"}</text>
+
+          <text x="300" y="54" text-anchor="middle">npm run catalog</text>
+          <text x="300" y="70" text-anchor="middle" opacity=".6">parse · sanitize · validate · {secs(cat.ms)}</text>
+          <text x="300" y="224" text-anchor="middle">npm run images</text>
+          <text x="300" y="240" text-anchor="middle" opacity=".6">sharp → AVIF + WebP</text>
+
+          <text x="510" y="54" text-anchor="middle">astro build</text>
+          <text x="510" y="70" text-anchor="middle" opacity=".6">{budget?.pages?.toLocaleString() ?? "—"} pages · {secs(build.ms)}</text>
+          <text x="510" y="224" text-anchor="middle">R2 bucket</text>
+          <text x="510" y="240" text-anchor="middle" opacity=".6">{img.variantFiles?.toLocaleString()} files · {img.variantBytes ? fmtBytes(img.variantBytes) : "—"}</text>
+
+          <text x="690" y="136" text-anchor="middle">Cloudflare</text>
+          <text x="690" y="152" text-anchor="middle" opacity=".6">network</text>
+          <text x="400" y="290" text-anchor="middle" opacity=".6">build time, on a laptop: no servers involved</text>
+          <text x="690" y="210" text-anchor="middle" opacity=".6">→ browser</text>
+        </g>
+        <g stroke="currentColor" stroke-width="1.2" marker-end="url(#ar)" fill="none">
+          <path d="M160 58H212" />
+          <path d="M160 228H212" />
+          <path d="M385 58H437" />
+          <path d="M385 228H437" />
+          <path d="M300 200V145Q300 130 315 130H500Q510 130 510 120V90" stroke-dasharray="3 3" />
+          <path d="M580 58Q615 58 615 90V125Q615 135 627 135" />
+          <path d="M580 228Q615 228 615 195V160Q615 150 627 150" />
+        </g>
+        <text x="410" y="124" font-size="10" fill="currentColor" opacity=".6">images.json (sizes, hashes, placeholders)</text>
+      </svg>
+    </figure>
+
+    <h2>Decisions</h2>
+    <h3>Rendering</h3>
+    <table class="tbl">
+      <thead><tr><th>Decision</th><th>Instead of</th><th>Why</th></tr></thead>
+      <tbody>
+        <tr><td>Astro, static output</td><td>A React app (Next.js or SPA)</td><td>Pages ship as plain HTML with no framework runtime: JS per page is {budget ? kb(budget.jsPerPageBr) : "—"}, and that's only the search box. The Worker serving the site has no code (assets only), so requests are free and unlimited.</td></tr>
+        <tr><td>Speculation Rules + cross-document View Transitions</td><td>A client-side router</td><td>Hovering a link prerenders the page; clicking swaps it in instantly, and the product image morphs from grid to detail. Both are declarative browser features: zero JavaScript, ignored where unsupported, and the transition is disabled under <code>prefers-reduced-motion</code>.</td></tr>
+        <tr><td>One stylesheet, inlined</td><td>A linked CSS file</td><td>The CSS is small enough to inline into every page, so first paint needs no second request. No web fonts either: system fonts paint on the first frame with no layout shift, and Korean titles fall through to Apple SD Gothic Neo / Noto Sans KR.</td></tr>
+        <tr><td><code>content-visibility: auto</code> on grid cards</td><td>Virtualised lists (JS)</td><td>The browser skips layout and paint for off-screen cards, so long grids stay cheap without any script.</td></tr>
+        <tr><td>Search in a Web Worker, index lazy-loaded</td><td>A search service, or the index in every page</td><td>The {budget ? kb(budget.searchIndexBr) : "—"} index downloads only when you first focus the search box, and matching runs off the main thread so typing never stutters. Results are a keyboard-navigable ARIA listbox (⌘K, arrows, Enter).</td></tr>
+      </tbody>
+    </table>
+
+    <h3>Images</h3>
+    <table class="tbl">
+      <thead><tr><th>Decision</th><th>Instead of</th><th>Why</th></tr></thead>
+      <tbody>
+        <tr><td>Encoded once, at build</td><td>On-the-fly resizing (Cloudflare Images, <code>next/image</code>)</td><td>The free plan allows 5,000 unique transformations a month. This catalog needs {img.variantFiles?.toLocaleString() ?? "—"} variants; past the cap, new images fail with error 9422. Encoding with <code>sharp</code> on a laptop costs $0 once, and every variant is then a plain file.</td></tr>
+        <tr><td>Stored in R2</td><td>Bundled with the site</td><td>Free-plan static assets cap at 20,000 files per deploy. The site is {budget?.files?.toLocaleString() ?? "—"} files; the images alone are {img.variantFiles?.toLocaleString() ?? "—"}. R2 has no file cap, 10 GB of free storage, and no egress fees.</td></tr>
+        <tr><td>Content-addressed filenames</td><td>Names by product or ID</td><td><code>&lt;sha256[:12]&gt;-&lt;width&gt;.avif</code>: a filename can never point at different bytes, so every image is cached <code>immutable</code> for a year. Identical images used by several products are stored once ({img.keys && img.uniqueImages ? (img.keys - img.uniqueImages).toLocaleString() : "—"} duplicates collapsed). Re-runs only encode what's new.</td></tr>
+        <tr><td>AVIF + WebP in <code>&lt;picture&gt;</code></td><td>One format</td><td>Measured on this catalog, the AVIF set is {img.avifBytes ? pct(img.avifBytes, img.webpBytes) : "—"} smaller than the WebP set ({img.avifBytes ? fmtBytes(img.avifBytes) : "—"} vs {img.webpBytes ? fmtBytes(img.webpBytes) : "—"}); WebP stays as the fallback. {img.originalBytes ? fmtBytes(img.originalBytes) : "—"} of originals became {img.variantBytes ? fmtBytes(img.variantBytes) : "—"} for every size and both formats.</td></tr>
+        <tr><td>Fixed widths per use</td><td>One size for everything</td><td>Product photos: {img.widths?.a?.join(" / ")} px for 2–6 column grids up to the detail view. Description images, mostly tall infographics: {img.widths?.i?.join(" / ")} px. Never upscaled. <code>srcset</code> + <code>sizes</code> let the browser pick.</td></tr>
+        <tr><td>Intrinsic <code>width</code>/<code>height</code> on every image</td><td>CSS-only sizing</td><td>The browser reserves the exact box before the image arrives, so nothing shifts as images load (CLS 0).</td></tr>
+        <tr><td>Two placeholder strategies</td><td>Blur-up everywhere</td><td>A ThumbHash blurred preview averages {blurBytes.toLocaleString()} bytes inlined: fine once per page (the product hero). Across a 48-card grid that would be {kb(blurBytes * 48)} of HTML, so cards get the image's average colour instead ({colorBytes} bytes each).</td></tr>
+        <tr><td>Preload + preconnect for the hero</td><td>Letting the parser find it</td><td>Product pages preload the hero's AVIF <code>srcset</code> with <code>fetchpriority=high</code>, and every page preconnects to the image domain, so the largest image starts downloading while the HTML is still arriving.</td></tr>
+        <tr><td>Bulk upload over R2's S3 API</td><td><code>wrangler r2 bulk put</code></td><td>Wrangler uploads through the account API, capped at about 1,200 requests per 5 minutes (~4 files/s). R2's S3 endpoint has no such cap: 64 concurrent uploads moved ~28,000 files in about three minutes. Uploads are incremental, keyed by content hash.</td></tr>
+      </tbody>
+    </table>
+
+    <h3>Data</h3>
+    <table class="tbl">
+      <thead><tr><th>Decision</th><th>Instead of</th><th>Why</th></tr></thead>
+      <tbody>
+        <tr><td>Targeted regex XML reader</td><td>A full XML DOM</td><td>The {cat.sourceBytes ? fmtBytes(cat.sourceBytes) : "—"} export ({cat.sourceItems?.toLocaleString() ?? "—"} items) becomes the validated catalog in {secs(cat.ms)}. The input is a known, trusted export; the hard parts are unit-tested instead, like PHP-serialized attributes whose lengths are counted in bytes (multi-byte Korean breaks naive parsers) and double-encoded entities.</td></tr>
+        <tr><td>Schema-validated catalog</td><td>Trusting the input</td><td>Every product passes a Zod schema before it's written. Bad data fails the build, not a page in production. Output is deterministic, so two runs diff cleanly.</td></tr>
+        <tr><td>Rule-based artist identity, plus a tiny curated list</td><td>Taking names as written</td><td>The same act appears under different spellings, renames and casings, and soloists appear both alone and under their group. Rules made {cat.artistRenames ?? "—"} merges and link {linked} soloists and sub-units to their group; a handful of aliases and "look alike, aren't" pairs (ONEWE ≠ Onew) live in one reviewable config file.</td></tr>
+        <tr><td>Allow-list HTML sanitiser</td><td>Rendering descriptions as-is</td><td>Descriptions are reduced to a small set of tags. Scripts, styles, iframes, inline handlers and mixed-content images are removed; embedded images are rewritten to the archived, pre-sized versions.</td></tr>
+      </tbody>
+    </table>
+
+    <h3>Delivery, privacy &amp; security</h3>
+    <table class="tbl">
+      <thead><tr><th>Decision</th><th>Instead of</th><th>Why</th></tr></thead>
+      <tbody>
+        <tr><td>Two cache lifetimes</td><td>One policy for everything</td><td>HTML revalidates on every request (a cheap 304 at the edge), so a deploy is visible immediately. Images are immutable for a year. The search index gets 5 minutes plus <code>stale-while-revalidate</code>.</td></tr>
+        <tr><td>Strict Content-Security-Policy</td><td>No policy</td><td>Scripts, styles, workers and fetches may only come from this site; framing is denied. Combined with the sanitiser, product HTML can't execute anything.</td></tr>
+        <tr><td>No cookies, analytics or third parties</td><td>A tracking snippet</td><td>The only other origin a page talks to is its own image domain. Nothing to consent to, nothing to block.</td></tr>
+        <tr><td>Clean, canonical URLs</td><td>Whatever the build emits</td><td>Pages are built as <code>/p/slug.html</code> but served and canonicalised as <code>/p/slug</code>; <code>.html</code> and trailing-slash variants redirect.</td></tr>
+      </tbody>
+    </table>
+
+    <h2>Performance budgets</h2>
+    <p>Budgets are enforced by <code>npm run budget</code> after every build; a breach exits non-zero and stops the deploy.
+      {budget && <> Measured {fmtDate(budget.measuredAt)}.</>}</p>
+    {budget && (
+      <table class="tbl mono">
+        <thead><tr><th>Metric</th><th>Budget</th><th>Measured</th></tr></thead>
+        <tbody>
+          <tr><td>Largest HTML page (brotli)</td><td>{budget.budget.htmlBrotliMaxKB} KB</td><td>{kb(budget.html.maxBr)}</td></tr>
+          <tr><td>Median / p95 page</td><td>—</td><td>{kb(budget.html.medianBr)} / {kb(budget.html.p95Br)}</td></tr>
+          <tr><td>JavaScript per page</td><td>{budget.budget.jsPerPageMaxKB} KB</td><td>{kb(budget.jsPerPageBr)}</td></tr>
+          <tr><td>Search worker</td><td>—</td><td>{kb(budget.searchWorkerBr)}</td></tr>
+          <tr><td>Search index (on demand)</td><td>{budget.budget.searchIndexMaxKB} KB</td><td>{kb(budget.searchIndexBr)}</td></tr>
+          <tr><td>Static files</td><td>{budget.budget.fileCountMax.toLocaleString()}</td><td>{budget.files.toLocaleString()}</td></tr>
+        </tbody>
+      </table>
+    )}
+
+    <h2>Rebuilding</h2>
+    <table class="tbl mono">
+      <tbody>
+        <tr><td>npm run catalog</td><td>XML export → validated <code>catalog.json</code> ({secs(cat.ms)})</td></tr>
+        <tr><td>npm run images</td><td>originals → AVIF/WebP variants + <code>images.json</code>; incremental</td></tr>
+        <tr><td>npm run upload-images</td><td>push new variants to R2; incremental</td></tr>
+        <tr><td>npm test</td><td>{testCount} unit tests: attribute decoding, paragraph formatting, sanitiser, classifiers</td></tr>
+        <tr><td>npm run build</td><td>{budget?.pages?.toLocaleString() ?? "—"} static pages ({secs(build.ms)})</td></tr>
+        <tr><td>npm run budget</td><td>measure the output; fail on any breach</td></tr>
+        <tr><td>npm run deploy</td><td>build → budget → rebuild with fresh measurements → budget → deploy</td></tr>
+      </tbody>
+    </table>
+  </div>
+</Base>

@@ -1,0 +1,19 @@
+---
+import type { GetStaticPaths, Page } from "astro";
+import Base from "../../../layouts/Base.astro";
+import Grid from "../../../components/Grid.astro";
+import Pager from "../../../components/Pager.astro";
+import KindChips from "../../../components/KindChips.astro";
+import { kinds, PAGE_SIZE } from "../../../lib/catalog.ts";
+import type { Product } from "../../../lib/schema.ts";
+
+export const getStaticPaths = (({ paginate }) =>
+  kinds.flatMap((k) => paginate(k.products, { params: { kind: k.slug }, props: { name: k.name }, pageSize: PAGE_SIZE }))) satisfies GetStaticPaths;
+const { page, name } = Astro.props as { page: Page<Product>; name: string };
+---
+<Base title={name} nav="browse">
+  <section class="head"><h1>{name}</h1><span class="mono muted">{page.total.toLocaleString()} items</span></section>
+  <KindChips current={Astro.params.kind} />
+  <Grid items={page.data} eager={page.currentPage === 1 ? 4 : 0} />
+  <Pager page={page} />
+</Base>

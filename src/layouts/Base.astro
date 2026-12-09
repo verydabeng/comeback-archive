@@ -1,0 +1,76 @@
+---
+import "../styles/global.css";
+import { SITE_NAME, REPO_URL, products } from "../lib/catalog.ts";
+import { IMG_BASE } from "../lib/images.ts";
+
+interface Props {
+  title?: string;
+  description?: string;
+  /** preload the LCP image so the browser fetches it before parsing <picture> */
+  preload?: { srcset: string; sizes: string };
+  nav?: "browse" | "artists" | "colophon";
+}
+const { title, description, preload, nav } = Astro.props;
+const fullTitle = title ? `${title} · ${SITE_NAME}` : SITE_NAME;
+const desc = description ?? `An archive of ${products.length.toLocaleString()} K-pop releases and merchandise.`;
+// build.format "file" makes pathname end in .html; the served URL doesn't.
+const canonical = new URL(Astro.url.pathname.replace(/(?:\/index)?\.html$/, "") || "/", Astro.site);
+// Images live on another origin in production: open that connection during HTML parse,
+// in parallel with the first image request being discovered (~1 RTT saved on first paint).
+const imgOrigin = /^https?:\/\//.test(IMG_BASE) ? new URL(IMG_BASE).origin : null;
+
+/*
+ * Speculation Rules: prerender same-origin links on hover/pointerdown ("moderate").
+ * Navigation then swaps in an already-rendered page. Declarative JSON, not JS;
+ * unsupported browsers ignore it.
+ */
+const speculation = JSON.stringify({
+  prerender: [{ where: { and: [{ href_matches: "/*" }, { not: { href_matches: "/search-index.json" } }] }, eagerness: "moderate" }],
+});
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{fullTitle}</title>
+    <meta name="description" content={desc} />
+    <link rel="canonical" href={canonical} />
+    <meta name="theme-color" content="#fbfbfa" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0e0e0f" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    {imgOrigin && <link rel="preconnect" href={imgOrigin} />}
+    {preload && <link rel="preload" as="image" imagesrcset={preload.srcset} imagesizes={preload.sizes} type="image/avif" fetchpriority="high" />}
+    <script type="speculationrules" set:html={speculation} is:inline />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="top">
+      <div class="wrap">
+        <a class="brand" href="/">{SITE_NAME}<span>v{new Date().toISOString().slice(0, 10).replace(/-/g, ".")}</span></a>
+        <nav class="nav" aria-label="Primary">
+          <a href="/browse" aria-current={nav === "browse" ? "page" : undefined}>Browse</a>
+          <a href="/artists" aria-current={nav === "artists" ? "page" : undefined}>Artists</a>
+          <a href="/colophon" aria-current={nav === "colophon" ? "page" : undefined}>Colophon</a>
+        </nav>
+        <form class="search" action="/search" role="search">
+          <input id="q" name="q" type="search" placeholder={`Search ${products.length.toLocaleString()} items`} autocomplete="off" aria-label="Search the archive" aria-controls="results" aria-autocomplete="list" />
+          <kbd aria-hidden="true">⌘K</kbd>
+          <ul id="results" class="results" role="listbox"></ul>
+        </form>
+      </div>
+    </header>
+    <main id="main" class="wrap"><slot /></main>
+    <footer>
+      <div class="wrap mono muted">
+        <span>{SITE_NAME} — a static archive. No cookies, no trackers, no server.</span>
+        <span class="foot-links"><a href="/colophon">How it's built</a> · <a href={REPO_URL} rel="noopener">Source on GitHub ↗</a></span>
+      </div>
+    </footer>
+    <script>
+      // ~1.5 KB. Everything heavy (index + matcher) is fetched on first focus, in a Worker.
+      import { mountSearch } from "../lib/search-client.ts";
+      mountSearch();
+    </script>
+  </body>
+</html>

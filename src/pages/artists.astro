@@ -1,0 +1,36 @@
+---
+import Base from "../layouts/Base.astro";
+import { artists } from "../lib/catalog.ts";
+
+// Top level = acts without a parent group. Soloists and sub-units nest under their group,
+// so "BTS JIN" is found under B (BTS), not scattered under J.
+const top = artists.filter((a) => !a.group);
+const groups = new Map<string, typeof top>();
+for (const a of top) {
+  const ch = a.name[0]!.toUpperCase();
+  const key = /[A-Z]/.test(ch) ? ch : "#";
+  groups.set(key, [...(groups.get(key) ?? []), a]);
+}
+const ordered = [...groups].sort(([a], [b]) => (a === "#" ? -1 : b === "#" ? 1 : a.localeCompare(b)));
+const linked = artists.length - top.length;
+---
+<Base title="Artists" nav="artists">
+  <section class="head"><h1>Artists</h1><span class="mono muted">{top.length} acts · {linked} soloists &amp; units nested under their group</span></section>
+  <div class="az">
+    {ordered.map(([letter, list]) => (
+      <section>
+        <h2>{letter}</h2>
+        <ul>
+          {list.map((a) => (
+            <>
+              <li><a href={`/artist/${a.slug}`}>{a.name}</a><span class="mono muted">{a.products.length}</span></li>
+              {a.members.map((m) => (
+                <li class="sub"><a href={`/artist/${m.slug}`}>{m.short}</a><span class="mono muted">{m.products.length}</span></li>
+              ))}
+            </>
+          ))}
+        </ul>
+      </section>
+    ))}
+  </div>
+</Base>
